@@ -5,6 +5,12 @@ import { useCart } from "../context/CartContext";
 import { api } from "../lib/api";
 import ReceiptPreview from "./ReceiptPreview";
 import { ChevronDownIcon, PrinterIcon } from "./Icons";
+import {
+  isAndroidDevice,
+  isIosDevice,
+  openRawBtIntent,
+  shareReceiptToPrinterApp,
+} from "../lib/receiptShare";
 
 function getApiErrorMessage(error: unknown, fallback: string) {
   if (
@@ -30,6 +36,7 @@ export default function PaymentBar() {
 
   const [previewReceipt, setPreviewReceipt] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [iosPrintMode, setIosPrintMode] = useState(false);
 
   // 🔥 CONFIRM + SUCCESS
   const [confirmMethod, setConfirmMethod] = useState<"cash" | "qris" | null>(null);
@@ -43,6 +50,10 @@ export default function PaymentBar() {
 
   // Points
   const [customerPoints, setCustomerPoints] = useState<number | null>(null);
+
+  useEffect(() => {
+    setIosPrintMode(isIosDevice());
+  }, []);
 
   // ==============================
   // CART TOTAL
@@ -82,7 +93,7 @@ export default function PaymentBar() {
     };
 
     fetchCustomer();
-  }, [customerPhone, enableLoyalty]);
+  }, [customerName, customerPhone, enableLoyalty]);
 
   // ==============================
   // REDEEM RULE
@@ -95,26 +106,35 @@ export default function PaymentBar() {
     customerPoints >= redeemPointRequired;
 
   // ==============================
-  // RAWBT INTENT PRINT
+  // DEVICE-AWARE PRINT
   // ==============================
   const handleAutoPrint = async (receiptText: string) => {
     try {
       setPrinting(true);
 
-      const encoded = encodeURIComponent(receiptText);
+      if (isIosDevice()) {
+        await shareReceiptToPrinterApp(receiptText);
+        return;
+      }
 
-      const intentUrl =
-        "intent:print?text=" +
-        encoded +
-        "#Intent;" +
-        "scheme=rawbt;" +
-        "package=ru.a402d.rawbtprinter;" +
-        "end;";
+      if (isAndroidDevice()) {
+        openRawBtIntent(receiptText);
+        return;
+      }
 
-      window.location.href = intentUrl;
+      alert("Preview struk dibuka. Print otomatis RawBT hanya aktif di Android, sedangkan iOS memakai menu Share.");
     } catch (err) {
-      console.error("RawBT intent failed", err);
-      alert("Gagal kirim ke printer");
+      console.error("Print/share receipt failed", err);
+
+      if (err instanceof DOMException && err.name === "AbortError") {
+        alert("Share struk dibatalkan. Struk tetap bisa dibuka dari preview.");
+      } else {
+        alert(
+          isIosDevice()
+            ? "Gagal membuka Share Sheet iOS. Coba tekan tombol print dari preview struk."
+            : "Gagal kirim ke printer"
+        );
+      }
     } finally {
       setPrinting(false);
     }
@@ -402,6 +422,12 @@ export default function PaymentBar() {
         <ReceiptPreview
           receipt={previewReceipt}
           onClose={() => setPreviewReceipt(null)}
+          printActionLabel={iosPrintMode ? "Bagikan ke App Printer" : "Print"}
+          printHint={
+            iosPrintMode
+              ? "Di iPhone/iPad, pilih app thermal printer dari menu Share lalu lanjutkan print dari app tersebut."
+              : undefined
+          }
           onPrint={async () => {
             await handleAutoPrint(previewReceipt);
           }}
