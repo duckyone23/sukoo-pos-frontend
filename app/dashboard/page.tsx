@@ -541,6 +541,49 @@ export default function DashboardPage() {
               </div>
             )}
 
+            <div className="grid gap-3 xl:grid-cols-3">
+              <CustomerInsightList
+                title="Top customer sering beli"
+                caption="Diurutkan dari jumlah transaksi loyalty terbanyak."
+                rows={insights.customer_insights?.top_buyers || []}
+                emptyText="Belum ada transaksi dengan customer."
+                getMetric={(customer: any) =>
+                  `${customer.transaction_count || 0}x beli · Rp ${(customer.total_spent || 0).toLocaleString("id-ID")}`
+                }
+                getSubMetric={(customer: any) =>
+                  `${customer.current_points || 0} poin aktif`
+                }
+              />
+
+              <CustomerInsightList
+                title="Top redeem point"
+                caption="Customer yang paling banyak menukar poin."
+                rows={insights.customer_insights?.top_redeemers || []}
+                emptyText="Belum ada redeem point."
+                tone="purple"
+                getMetric={(customer: any) =>
+                  `${customer.redeemed_points || 0} poin ditukar`
+                }
+                getSubMetric={(customer: any) =>
+                  `${customer.redeem_count || 0} transaksi redeem · saldo ${customer.current_points || 0}`
+                }
+              />
+
+              <CustomerInsightList
+                title="Poin belum diredeem"
+                caption="Saldo poin aktif terbesar untuk target campaign."
+                rows={insights.customer_insights?.unredeemed_points || []}
+                emptyText="Belum ada saldo poin aktif."
+                tone="amber"
+                getMetric={(customer: any) =>
+                  `${customer.current_points || 0} poin aktif`
+                }
+                getSubMetric={(customer: any) =>
+                  `Redeem ${customer.redeem_rate || 0}% · masuk ${customer.earned_points || 0} poin`
+                }
+              />
+            </div>
+
             <div className="grid gap-3 lg:grid-cols-2">
               <div className="rounded-[18px] border border-[#e2ddd2] bg-[#f8f5ef] p-4">
                 <h3 className="font-bold">Kontributor produk</h3>
@@ -1772,6 +1815,64 @@ function InsightCard({ title, value, caption }: any) {
         {value}
       </div>
       <div className="mt-1 text-xs text-[#8a8f89]">{caption}</div>
+    </div>
+  );
+}
+
+function CustomerInsightList({
+  title,
+  caption,
+  rows,
+  emptyText,
+  tone = "green",
+  getMetric,
+  getSubMetric,
+}: any) {
+  const toneClass =
+    tone === "purple"
+      ? "border-[#e3d8ea] bg-[#fbf7fd] text-[#6f4b7b]"
+      : tone === "amber"
+      ? "border-[#ead7c0] bg-[#fff8ed] text-[#8a642c]"
+      : "border-[#d7e4d6] bg-[#f4faf4] text-[#173f2d]";
+
+  return (
+    <div className={`rounded-[18px] border p-4 ${toneClass}`}>
+      <div>
+        <h3 className="font-bold">{title}</h3>
+        <p className="mt-1 text-xs opacity-75">{caption}</p>
+      </div>
+
+      <div className="mt-3 space-y-2">
+        {rows.slice(0, 5).map((customer: any, index: number) => (
+          <div
+            key={customer.id || index}
+            className="rounded-xl bg-white/75 px-3 py-2 text-sm shadow-[0_8px_20px_rgba(47,55,49,.04)]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="truncate font-bold text-[#1f2922]">
+                  {index + 1}. {customer.name || "Tanpa nama"}
+                </div>
+                <div className="mt-0.5 text-xs text-[#7a7f7b]">
+                  {customer.phone || "-"}
+                </div>
+              </div>
+              <div className="text-right text-xs font-black">
+                {getMetric(customer)}
+              </div>
+            </div>
+            <div className="mt-1 text-xs font-semibold opacity-75">
+              {getSubMetric(customer)}
+            </div>
+          </div>
+        ))}
+
+        {rows.length === 0 && (
+          <div className="rounded-xl bg-white/70 p-3 text-sm text-[#7a7f7b]">
+            {emptyText}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
