@@ -1022,7 +1022,7 @@ export default function DashboardPage() {
                       : "bg-green-100 text-green-700"
                   }`}
                 >
-                  {tx.type?.toUpperCase()}
+                  {tx.payment_method_label || tx.type?.toUpperCase()}
                 </span>
               </div>
 
@@ -1067,7 +1067,7 @@ export default function DashboardPage() {
       {/* ================= MODAL DETAIL ================= */}
       {selectedTx && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-2xl w-[95%] max-w-md">
+          <div className="bg-white p-6 rounded-2xl w-[95%] max-w-md max-h-[90dvh] overflow-auto">
             <h3 className="font-bold text-lg mb-2">
               Transaction #{selectedTx.id}
             </h3>
@@ -1076,7 +1076,7 @@ export default function DashboardPage() {
               {formatWIB(selectedTx.created_at)}
             </div>
 
-            <div className="mb-4">
+            <div className="mb-4 flex flex-wrap gap-2">
               <span
                 className={`text-xs px-2 py-1 rounded-full ${
                   selectedTx.type === "redeem"
@@ -1086,6 +1086,57 @@ export default function DashboardPage() {
               >
                 {selectedTx.type?.toUpperCase()}
               </span>
+              <span className="rounded-full bg-[#e7eef2] px-2 py-1 text-xs font-semibold text-[#355e81]">
+                {selectedTx.payment_method_label ||
+                  selectedTx.payment_method?.toUpperCase()}
+              </span>
+            </div>
+
+            <div className="mb-4 grid gap-2 rounded-2xl bg-[#f8f5ef] p-3 text-sm">
+              <div className="flex justify-between gap-4">
+                <span className="text-[#7a7f7b]">Invoice</span>
+                <span className="text-right font-semibold">
+                  {selectedTx.invoice_no || "-"}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-[#7a7f7b]">Customer</span>
+                <span className="text-right font-semibold">
+                  {selectedTx.customer?.name || "Tanpa customer"}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-[#7a7f7b]">No. HP</span>
+                <span className="text-right font-semibold">
+                  {selectedTx.customer?.phone || "-"}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-[#7a7f7b]">Metode pembayaran</span>
+                <span className="text-right font-semibold">
+                  {selectedTx.payment_method_label ||
+                    selectedTx.payment_method?.toUpperCase() ||
+                    "-"}
+                </span>
+              </div>
+              {(selectedTx.points_earned > 0 ||
+                selectedTx.points_redeemed > 0 ||
+                selectedTx.customer?.points !== undefined) && (
+                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                  <div className="rounded-xl bg-white p-2">
+                    <div className="text-[11px] text-[#7a7f7b]">Poin masuk</div>
+                    <div className="font-bold">{selectedTx.points_earned || 0}</div>
+                  </div>
+                  <div className="rounded-xl bg-white p-2">
+                    <div className="text-[11px] text-[#7a7f7b]">Poin redeem</div>
+                    <div className="font-bold">{selectedTx.points_redeemed || 0}</div>
+                  </div>
+                  <div className="rounded-xl bg-white p-2">
+                    <div className="text-[11px] text-[#7a7f7b]">Saldo kini</div>
+                    <div className="font-bold">{selectedTx.customer?.points ?? "-"}</div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {selectedTx.items.map((item: any, i: number) => (
@@ -1095,6 +1146,11 @@ export default function DashboardPage() {
               >
                 <span>
                   {item.product_name} x{item.qty}
+                  {item.price !== undefined && (
+                    <span className="block text-xs text-gray-500">
+                      Rp {item.price.toLocaleString()} / item
+                    </span>
+                  )}
                 </span>
                 <span>
                   Rp {item.subtotal.toLocaleString()}

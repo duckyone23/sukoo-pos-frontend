@@ -50,6 +50,10 @@ export default function PaymentBar() {
   const cartTotal = useMemo(() => {
     return items.reduce((sum, i) => sum + i.price * i.qty, 0);
   }, [items]);
+  const cartItemCount = useMemo(() => {
+    return items.reduce((sum, i) => sum + i.qty, 0);
+  }, [items]);
+  const redeemPointRequired = cartItemCount * 10;
 
   // ==============================
   // FETCH CUSTOMER POINTS
@@ -87,7 +91,8 @@ export default function PaymentBar() {
   const redeemAvailable =
     enableLoyalty &&
     customerPoints !== null &&
-    customerPoints >= 10;
+    cartItemCount > 0 &&
+    customerPoints >= redeemPointRequired;
 
   // ==============================
   // RAWBT INTENT PRINT
@@ -251,10 +256,19 @@ export default function PaymentBar() {
           <button
             type="button"
             className="min-h-12 w-full rounded-[14px] bg-[#6f4b7b] px-4 font-semibold text-white transition hover:bg-[#5b3c66]"
-            onClick={() => pay("redeem", 10)}
+            onClick={() => pay("redeem", redeemPointRequired)}
           >
-            Tukar 1 minuman · 10 poin
+            Tukar {cartItemCount} item · {redeemPointRequired} poin
           </button>
+        )}
+
+        {enableLoyalty &&
+          customerPoints !== null &&
+          cartItemCount > 0 &&
+          customerPoints < redeemPointRequired && (
+          <div className="rounded-[14px] bg-[#f3ead9] px-3 py-2 text-xs font-semibold text-[#8a642c]">
+            Butuh {redeemPointRequired} poin untuk redeem {cartItemCount} item. Saldo saat ini {customerPoints} poin.
+          </div>
         )}
 
         <div className="grid grid-cols-2 gap-2.5">
