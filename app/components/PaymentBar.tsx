@@ -6,12 +6,11 @@ import { api } from "../lib/api";
 import ReceiptPreview from "./ReceiptPreview";
 import { ChevronDownIcon, PrinterIcon } from "./Icons";
 import {
-  copyReceiptToClipboard,
   downloadReceiptImageFromText,
   isAndroidDevice,
   isIosDevice,
-  openBrRawPrinterApp,
   openRawBtIntent,
+  printReceiptViaMobilePrintUtil,
   shareReceiptToPrinterApp,
 } from "../lib/receiptShare";
 
@@ -116,7 +115,7 @@ export default function PaymentBar() {
       setPrinting(true);
 
       if (isIosDevice()) {
-        await openReceiptInBrRawPrinter(receiptText);
+        printReceiptViaMobilePrintUtil(receiptText);
         return;
       }
 
@@ -134,23 +133,13 @@ export default function PaymentBar() {
       } else {
         alert(
           isIosDevice()
-            ? "Gagal membuka Share Sheet iOS. Coba tekan tombol print dari preview struk."
+            ? "Gagal membuka Mobile Print Util. Pastikan app sudah terinstall dan printer MP-58N sudah dipilih."
             : "Gagal kirim ke printer"
         );
       }
     } finally {
       setPrinting(false);
     }
-  };
-
-  const openReceiptInBrRawPrinter = async (receiptText: string) => {
-    try {
-      await copyReceiptToClipboard(receiptText);
-    } catch (err) {
-      console.warn("Copy receipt failed", err);
-    }
-
-    openBrRawPrinterApp();
   };
 
   const fallbackShareReceipt = async (receiptText: string) => {
@@ -445,13 +434,13 @@ export default function PaymentBar() {
         <ReceiptPreview
           receipt={previewReceipt}
           onClose={() => setPreviewReceipt(null)}
-          printActionLabel={iosPrintMode ? "Buka BR RawPrinter" : "Print"}
+          printActionLabel={iosPrintMode ? "Print via Mobile Print Util" : "Print"}
           secondaryPrintActionLabel={
             iosPrintMode ? "Bagikan/Simpan" : undefined
           }
           printHint={
             iosPrintMode
-              ? "iPhone akan mencoba membuka BR RawPrinter langsung. Kalau tidak terbuka, gunakan Bagikan/Simpan lalu impor gambar struk dari BR RawPrinter."
+              ? "iPhone akan membuka Mobile Print Util dan mengirim struk ESC/POS. Pastikan MP-58N sudah dipilih di app tersebut."
               : undefined
           }
           onPrint={async () => {

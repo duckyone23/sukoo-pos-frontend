@@ -10,16 +10,8 @@ type NavigatorWithStandalone = Navigator & {
   canShare?: (data: ShareData) => boolean;
 };
 
-export const BR_RAWPRINTER_APP_STORE_URL =
-  "https://apps.apple.com/us/app/br-rawprinter/id6751583298";
-
-const BR_RAWPRINTER_URL_SCHEMES = [
-  "brrawprinter://",
-  "br-rawprinter://",
-  "rawprinter://",
-  "thermalprinter://",
-  "br.com.datalu.thermalprinter://",
-];
+export const MOBILE_PRINT_UTIL_APP_STORE_URL =
+  "https://apps.apple.com/us/app/mobile-print-util/id1517535160";
 
 export function isIosDevice() {
   if (typeof window === "undefined") return false;
@@ -91,27 +83,32 @@ export function downloadReceiptImageFromText(receiptText: string) {
   downloadReceiptImage(file);
 }
 
-export function openBrRawPrinterApp() {
-  const schemeIndexKey = "sukoo_br_rawprinter_scheme_index";
-  const savedIndex = Number(window.localStorage.getItem(schemeIndexKey) || "0");
-  const scheme = BR_RAWPRINTER_URL_SCHEMES[
-    Number.isFinite(savedIndex) && savedIndex >= 0
-      ? savedIndex % BR_RAWPRINTER_URL_SCHEMES.length
-      : 0
-  ];
-
-  window.localStorage.setItem(
-    schemeIndexKey,
-    String((savedIndex + 1) % BR_RAWPRINTER_URL_SCHEMES.length)
-  );
-
-  window.location.href = scheme;
+export function printReceiptViaMobilePrintUtil(receiptText: string) {
+  const escposReceipt = createMobilePrintUtilEscposReceipt(receiptText);
+  window.location.href = `com.samathosoft.webprint://${escposReceipt}`;
 
   window.setTimeout(() => {
     if (document.visibilityState === "visible") {
-      window.location.href = BR_RAWPRINTER_APP_STORE_URL;
+      window.location.href = MOBILE_PRINT_UTIL_APP_STORE_URL;
     }
   }, 1200);
+}
+
+function createMobilePrintUtilEscposReceipt(receiptText: string) {
+  const lines = receiptText
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => encodeURIComponent(sanitizeEscposLine(line)));
+
+  return `#escps#${lines.join("#lf#")}#lf##lf#`;
+}
+
+function sanitizeEscposLine(text: string) {
+  return text
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "")
+    .replace(/#/g, "")
+    .trimEnd();
 }
 
 function createReceiptImageFile(receiptText: string) {
