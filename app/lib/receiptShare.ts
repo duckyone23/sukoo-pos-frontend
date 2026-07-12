@@ -10,6 +10,17 @@ type NavigatorWithStandalone = Navigator & {
   canShare?: (data: ShareData) => boolean;
 };
 
+export const BR_RAWPRINTER_APP_STORE_URL =
+  "https://apps.apple.com/us/app/br-rawprinter/id6751583298";
+
+const BR_RAWPRINTER_URL_SCHEMES = [
+  "brrawprinter://",
+  "br-rawprinter://",
+  "rawprinter://",
+  "thermalprinter://",
+  "br.com.datalu.thermalprinter://",
+];
+
 export function isIosDevice() {
   if (typeof window === "undefined") return false;
 
@@ -64,6 +75,43 @@ export async function shareReceiptToPrinterApp(receiptText: string) {
   }
 
   downloadReceiptImage(file);
+}
+
+export async function copyReceiptToClipboard(receiptText: string) {
+  if (!window.navigator.clipboard?.writeText) {
+    return false;
+  }
+
+  await window.navigator.clipboard.writeText(receiptText);
+  return true;
+}
+
+export function downloadReceiptImageFromText(receiptText: string) {
+  const file = createReceiptImageFile(receiptText);
+  downloadReceiptImage(file);
+}
+
+export function openBrRawPrinterApp() {
+  const schemeIndexKey = "sukoo_br_rawprinter_scheme_index";
+  const savedIndex = Number(window.localStorage.getItem(schemeIndexKey) || "0");
+  const scheme = BR_RAWPRINTER_URL_SCHEMES[
+    Number.isFinite(savedIndex) && savedIndex >= 0
+      ? savedIndex % BR_RAWPRINTER_URL_SCHEMES.length
+      : 0
+  ];
+
+  window.localStorage.setItem(
+    schemeIndexKey,
+    String((savedIndex + 1) % BR_RAWPRINTER_URL_SCHEMES.length)
+  );
+
+  window.location.href = scheme;
+
+  window.setTimeout(() => {
+    if (document.visibilityState === "visible") {
+      window.location.href = BR_RAWPRINTER_APP_STORE_URL;
+    }
+  }, 1200);
 }
 
 function createReceiptImageFile(receiptText: string) {

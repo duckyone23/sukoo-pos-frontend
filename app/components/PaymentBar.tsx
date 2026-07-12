@@ -6,8 +6,11 @@ import { api } from "../lib/api";
 import ReceiptPreview from "./ReceiptPreview";
 import { ChevronDownIcon, PrinterIcon } from "./Icons";
 import {
+  copyReceiptToClipboard,
+  downloadReceiptImageFromText,
   isAndroidDevice,
   isIosDevice,
+  openBrRawPrinterApp,
   openRawBtIntent,
   shareReceiptToPrinterApp,
 } from "../lib/receiptShare";
@@ -113,7 +116,7 @@ export default function PaymentBar() {
       setPrinting(true);
 
       if (isIosDevice()) {
-        await shareReceiptToPrinterApp(receiptText);
+        await openReceiptInBrRawPrinter(receiptText);
         return;
       }
 
@@ -137,6 +140,26 @@ export default function PaymentBar() {
       }
     } finally {
       setPrinting(false);
+    }
+  };
+
+  const openReceiptInBrRawPrinter = async (receiptText: string) => {
+    try {
+      await copyReceiptToClipboard(receiptText);
+    } catch (err) {
+      console.warn("Copy receipt failed", err);
+    }
+
+    openBrRawPrinterApp();
+  };
+
+  const fallbackShareReceipt = async (receiptText: string) => {
+    try {
+      await shareReceiptToPrinterApp(receiptText);
+    } catch (err) {
+      console.error("Share receipt failed", err);
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      downloadReceiptImageFromText(receiptText);
     }
   };
 
@@ -422,15 +445,25 @@ export default function PaymentBar() {
         <ReceiptPreview
           receipt={previewReceipt}
           onClose={() => setPreviewReceipt(null)}
-          printActionLabel={iosPrintMode ? "Bagikan ke App Printer" : "Print"}
+          printActionLabel={iosPrintMode ? "Buka BR RawPrinter" : "Print"}
+          secondaryPrintActionLabel={
+            iosPrintMode ? "Bagikan/Simpan" : undefined
+          }
           printHint={
             iosPrintMode
-              ? "Di iPhone/iPad, pilih app thermal printer dari menu Share lalu lanjutkan print dari app tersebut."
+              ? "iPhone akan mencoba membuka BR RawPrinter langsung. Kalau tidak terbuka, gunakan Bagikan/Simpan lalu impor gambar struk dari BR RawPrinter."
               : undefined
           }
           onPrint={async () => {
             await handleAutoPrint(previewReceipt);
           }}
+          onSecondaryPrint={
+            iosPrintMode
+              ? async () => {
+                  await fallbackShareReceipt(previewReceipt);
+                }
+              : undefined
+          }
         />
       )}
     </>

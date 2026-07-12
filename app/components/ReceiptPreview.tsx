@@ -4,7 +4,9 @@ type Props = {
   receipt: string;
   onClose: () => void;
   onPrint?: () => void;
+  onSecondaryPrint?: () => void;
   printActionLabel?: string;
+  secondaryPrintActionLabel?: string;
   printHint?: string;
 };
 
@@ -12,7 +14,9 @@ export default function ReceiptPreview({
   receipt,
   onClose,
   onPrint,
+  onSecondaryPrint,
   printActionLabel = "Print",
+  secondaryPrintActionLabel,
   printHint,
 }: Props) {
   return (
@@ -45,9 +49,17 @@ export default function ReceiptPreview({
                 {printActionLabel}
               </button>
             )}
+            {onSecondaryPrint && secondaryPrintActionLabel && (
+              <button
+                onClick={onSecondaryPrint}
+                className="min-h-11 flex-1 rounded-xl border border-[#dcd6ca] bg-white px-3 font-semibold text-[#626862]"
+              >
+                {secondaryPrintActionLabel}
+              </button>
+            )}
             <button
               onClick={onClose}
-              className="min-h-11 flex-1 rounded-xl border border-[#dcd6ca] bg-white font-semibold text-[#626862]"
+              className="min-h-11 flex-1 rounded-xl border border-[#dcd6ca] bg-white px-3 font-semibold text-[#626862]"
             >
               Tutup
             </button>
