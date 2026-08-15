@@ -63,16 +63,12 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
       const nextStatus = res.data as OpnameStatus;
       setStatus(nextStatus);
 
-      const nextShift: ShiftType =
-        nextStatus.opening_done && !nextStatus.closing_done ? "closing" : "opening";
+      const nextShift: ShiftType = "opening";
       setShiftType(nextShift);
 
       const nextQuantities: Record<number, string> = {};
       nextStatus.materials.forEach((material) => {
-        const seedQty =
-          nextShift === "closing"
-            ? material.latest_closing_qty ?? material.current_qty ?? material.latest_opening_qty
-            : material.latest_opening_qty ?? material.current_qty;
+        const seedQty = material.latest_opening_qty ?? material.current_qty;
         nextQuantities[material.id] =
           seedQty === null || seedQty === undefined ? "" : String(seedQty);
       });
@@ -121,9 +117,20 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
       return;
     }
 
+    const selectedShift = shiftType;
+    const emptyMaterial = status.materials.find((material) => {
+      const value = quantities[material.id];
+      return value === undefined || value === "";
+    });
+
+    if (emptyMaterial) {
+      alert(`Qty ${emptyMaterial.name} wajib diisi untuk ${selectedShift === "opening" ? "stok awal" : "stok akhir"}`);
+      return;
+    }
+
     const items = status.materials.map((material) => ({
       material_id: material.id,
-      qty: Number(quantities[material.id] || 0),
+      qty: Number(quantities[material.id]),
     }));
 
     if (items.some((item) => Number.isNaN(item.qty) || item.qty < 0)) {
@@ -134,13 +141,13 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
     try {
       setSaving(true);
       await api.post("/materials/opname", {
-        shift_type: shiftType,
+        shift_type: selectedShift,
         items,
         note: note || null,
       });
       await loadStatus();
       setNote("");
-      alert(shiftType === "opening" ? "Stok awal tersimpan" : "Stok akhir tersimpan");
+      alert(selectedShift === "opening" ? "Stok awal tersimpan" : "Stok akhir tersimpan");
     } catch (err: unknown) {
       console.error("Material opname save failed", err);
       alert(getApiErrorMessage(err, "Gagal menyimpan opname bahan"));
@@ -190,6 +197,11 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
               {value === "opening" ? "Stok awal" : "Stok akhir"}
             </button>
           ))}
+        </div>
+
+        <div className="mt-3 rounded-[14px] border border-[#e5dccd] bg-[#f9f5ed] px-3 py-2 text-xs font-semibold text-[#7a6754]">
+          Mode aktif: {shiftType === "opening" ? "Stok awal" : "Stok akhir"}.
+          Tombol simpan di bawah akan mencatat sebagai {shiftType === "opening" ? "stok awal" : "stok akhir"} untuk tanggal {status?.date || "hari ini"}.
         </div>
 
         <div className="mt-4 min-h-0 flex-1 overflow-auto pr-1">
@@ -266,7 +278,11 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
             onClick={submit}
             className="min-h-12 flex-1 rounded-[14px] bg-[#173f2d] font-semibold text-white disabled:opacity-60"
           >
-            {saving ? "Menyimpan..." : "Simpan opname"}
+            {saving
+              ? "Menyimpan..."
+              : shiftType === "opening"
+              ? "Simpan stok awal"
+              : "Simpan stok akhir"}
           </button>
         </div>
       </aside>

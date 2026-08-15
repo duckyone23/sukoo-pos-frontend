@@ -4,8 +4,19 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { useCart } from "../context/CartContext";
 
+type Product = {
+  id: number;
+  name: string;
+  category?: string | null;
+  price: number;
+  effective_price?: number | null;
+  is_happy_hour_active?: boolean;
+  is_unlimited: boolean;
+  stock: number;
+};
+
 export default function ProductGrid({ search = "" }: { search?: string }) {
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState("all");
   const { addItem } = useCart();
@@ -23,12 +34,15 @@ export default function ProductGrid({ search = "" }: { search?: string }) {
     };
 
     fetchProducts();
+    const interval = window.setInterval(fetchProducts, 60_000);
+
+    return () => window.clearInterval(interval);
   }, []);
 
   const categories = useMemo(() => {
     const values = products
       .map((product) => product.category)
-      .filter(Boolean);
+      .filter((value): value is string => Boolean(value));
     return ["all", ...Array.from(new Set(values))];
   }, [products]);
 
@@ -85,6 +99,8 @@ export default function ProductGrid({ search = "" }: { search?: string }) {
           {filteredProducts.map((product) => {
             const outOfStock =
               !product.is_unlimited && product.stock <= 0;
+            const effectivePrice = product.effective_price ?? product.price;
+            const isHappyHourActive = Boolean(product.is_happy_hour_active);
 
             return (
               <button
@@ -94,7 +110,7 @@ export default function ProductGrid({ search = "" }: { search?: string }) {
                   addItem({
                     product_id: product.id,
                     name: product.name,
-                    price: product.price,
+                    price: effectivePrice,
                     qty: 1,
                   })
                 }
@@ -106,7 +122,7 @@ export default function ProductGrid({ search = "" }: { search?: string }) {
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="rounded-full bg-[#ede8dc] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#7b6048]">
-                    {product.category || "menu"}
+                    {isHappyHourActive ? "happy hour" : product.category || "menu"}
                   </span>
                   {!outOfStock && (
                     <span className="flex size-7 items-center justify-center rounded-full bg-[#173f2d] text-lg leading-none text-white transition group-hover:rotate-90">
@@ -119,9 +135,19 @@ export default function ProductGrid({ search = "" }: { search?: string }) {
                   <div className="line-clamp-2 font-semibold leading-snug text-[#263129]">
                     {product.name}
                   </div>
+                  {isHappyHourActive && (
+                    <div className="mt-1 text-xs font-semibold text-[#a5693d]">
+                      Senin–Jumat 15.00–17.00
+                    </div>
+                  )}
                   <div className="mt-1.5 text-base font-bold text-[#173f2d]">
-                    Rp {product.price.toLocaleString("id-ID")}
+                    Rp {effectivePrice.toLocaleString("id-ID")}
                   </div>
+                  {isHappyHourActive && (
+                    <div className="text-xs text-[#8b8f8b] line-through">
+                      Rp {product.price.toLocaleString("id-ID")}
+                    </div>
+                  )}
                   {!product.is_unlimited && (
                     <div
                       className={`mt-2 text-xs font-medium ${

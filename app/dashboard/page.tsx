@@ -53,6 +53,8 @@ export default function DashboardPage() {
   const [newName, setNewName] = useState("");
   const [newPrice, setNewPrice] = useState<number | "">("");
   const [newCostPrice, setNewCostPrice] = useState<number | "">("");
+  const [newHappyHourPrice, setNewHappyHourPrice] = useState<number | "">("");
+  const [newHappyHourEnabled, setNewHappyHourEnabled] = useState(false);
   const [newStock, setNewStock] = useState<number | "">("");
   const [newUnlimited, setNewUnlimited] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
@@ -235,6 +237,9 @@ export default function DashboardPage() {
         name: newName,
         price: parseInt(String(newPrice)),
         cost_price: parseInt(String(newCostPrice)),
+        happy_hour_price:
+          newHappyHourPrice === "" ? null : parseInt(String(newHappyHourPrice)),
+        happy_hour_enabled: newHappyHourEnabled,
         stock: newUnlimited ? 0 : parseInt(String(newStock || 0)),
         daily_stock: newUnlimited ? 0 : parseInt(String(newStock || 0)),
         is_unlimited: newUnlimited,
@@ -249,6 +254,8 @@ export default function DashboardPage() {
       setNewName("");
       setNewPrice("");
       setNewCostPrice("");
+      setNewHappyHourPrice("");
+      setNewHappyHourEnabled(false);
       setNewStock("");
       setNewUnlimited(false);
       setNewCategory("drink");
@@ -1259,6 +1266,29 @@ export default function DashboardPage() {
               onChange={(e) => setNewCostPrice(Number(e.target.value))}
             />
 
+            <div className="rounded-xl border border-[#ead7c0] bg-[#fff8ed] p-3 space-y-2">
+              <div className="text-sm font-semibold text-[#8a642c]">
+                Happy hour Senin–Jumat 15.00–17.00
+              </div>
+              <input
+                type="number"
+                placeholder="Harga happy hour (opsional)"
+                className="w-full border rounded-lg p-2"
+                value={newHappyHourPrice}
+                onChange={(e) =>
+                  setNewHappyHourPrice(e.target.value === "" ? "" : Number(e.target.value))
+                }
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={newHappyHourEnabled}
+                  onChange={(e) => setNewHappyHourEnabled(e.target.checked)}
+                />
+                Aktifkan harga happy hour
+              </label>
+            </div>
+
             {!newUnlimited && (
               <input
                 type="number"
@@ -1355,6 +1385,38 @@ export default function DashboardPage() {
                 setEditingProduct({ ...editingProduct, cost_price: Number(e.target.value) })
               }
             />
+
+            <div className="rounded-xl border border-[#ead7c0] bg-[#fff8ed] p-3 space-y-2">
+              <div className="text-sm font-semibold text-[#8a642c]">
+                Happy hour Senin–Jumat 15.00–17.00
+              </div>
+              <input
+                type="number"
+                className="w-full border rounded-lg p-2"
+                placeholder="Harga happy hour"
+                value={editingProduct.happy_hour_price ?? ""}
+                onChange={(e) =>
+                  setEditingProduct({
+                    ...editingProduct,
+                    happy_hour_price:
+                      e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editingProduct.happy_hour_enabled)}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      happy_hour_enabled: e.target.checked,
+                    })
+                  }
+                />
+                Aktifkan harga happy hour
+              </label>
+            </div>
 
             {/* 🔥 CATEGORY */}
             <select
