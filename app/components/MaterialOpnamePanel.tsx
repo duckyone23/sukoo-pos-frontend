@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { CloseIcon } from "./Icons";
 
@@ -54,14 +54,19 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
   const [saving, setSaving] = useState(false);
   const [shiftType, setShiftType] = useState<ShiftType>("opening");
   const [quantities, setQuantities] = useState<Record<number, string>>({});
+  const [opnameDate, setOpnameDate] = useState("");
   const [note, setNote] = useState("");
 
-  const loadStatus = async () => {
+  const loadStatus = useCallback(async (dateOverride?: string) => {
     try {
       setLoading(true);
-      const res = await api.get("/materials/opname/today");
+      const selectedDate = dateOverride;
+      const res = await api.get("/materials/opname/today", {
+        params: selectedDate ? { checked_for_date: selectedDate } : undefined,
+      });
       const nextStatus = res.data as OpnameStatus;
       setStatus(nextStatus);
+      setOpnameDate(nextStatus.date);
 
       const nextShift: ShiftType = "opening";
       setShiftType(nextShift);
@@ -79,13 +84,20 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  const handleDateChange = (value: string) => {
+    setOpnameDate(value);
+    if (value) {
+      loadStatus(value);
+    }
   };
 
   useEffect(() => {
     if (open) {
       loadStatus();
     }
-  }, [open]);
+  }, [open, loadStatus]);
 
   useEffect(() => {
     if (!status) return;
@@ -143,9 +155,10 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
       await api.post("/materials/opname", {
         shift_type: selectedShift,
         items,
+        checked_for_date: opnameDate || status.date,
         note: note || null,
       });
-      await loadStatus();
+      await loadStatus(opnameDate || status.date);
       setNote("");
       alert(selectedShift === "opening" ? "Stok awal tersimpan" : "Stok akhir tersimpan");
     } catch (err: unknown) {
@@ -199,9 +212,22 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
           ))}
         </div>
 
+        <label className="mt-3 block rounded-[14px] border border-[#e5dccd] bg-white/80 px-3 py-2">
+          <span className="block text-xs font-bold uppercase tracking-[0.14em] text-[#92775e]">
+            Tanggal opname
+          </span>
+          <input
+            type="date"
+            value={opnameDate || status?.date || ""}
+            onChange={(event) => handleDateChange(event.target.value)}
+            disabled={saving}
+            className="mt-1 min-h-10 w-full bg-transparent text-sm font-semibold text-[#2f3731] outline-none"
+          />
+        </label>
+
         <div className="mt-3 rounded-[14px] border border-[#e5dccd] bg-[#f9f5ed] px-3 py-2 text-xs font-semibold text-[#7a6754]">
           Mode aktif: {shiftType === "opening" ? "Stok awal" : "Stok akhir"}.
-          Tombol simpan di bawah akan mencatat sebagai {shiftType === "opening" ? "stok awal" : "stok akhir"} untuk tanggal {status?.date || "hari ini"}.
+          Tombol simpan di bawah akan mencatat sebagai {shiftType === "opening" ? "stok awal" : "stok akhir"} untuk tanggal {opnameDate || status?.date || "hari ini"}.
         </div>
 
         <div className="mt-4 min-h-0 flex-1 overflow-auto pr-1">

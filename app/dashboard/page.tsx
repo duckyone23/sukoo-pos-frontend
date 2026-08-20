@@ -38,6 +38,28 @@ const formatPercent = (value: number | null | undefined) => {
   return `${value > 0 ? "+" : ""}${value}%`;
 };
 
+const formatQty = (value: number | null | undefined) => {
+  if (value === null || value === undefined) return "-";
+  return Number(value).toLocaleString("id-ID", {
+    maximumFractionDigits: 2,
+  });
+};
+
+const recipeVarianceLabel = (row: any) => {
+  const varianceQty = Number(row.variance_qty ?? 0);
+  const unit = row.unit || "";
+
+  if (row.status === "ok") return "Sesuai";
+  if (row.status === "over_usage") {
+    return `Lebih ${formatQty(Math.abs(varianceQty))} ${unit}`.trim();
+  }
+  if (row.status === "under_usage") {
+    return `Minus ${formatQty(Math.abs(varianceQty))} ${unit}`.trim();
+  }
+
+  return "Butuh opname";
+};
+
 export default function DashboardPage() {
   const [data, setData] = useState<any>(null);
   const [insights, setInsights] = useState<any>(null);
@@ -693,8 +715,8 @@ export default function DashboardPage() {
                       <div>
                         <div className="font-bold">{row.material_name}</div>
                         <div className="mt-1 text-xs text-[#7a7f7b]">
-                          Standar {row.expected_qty} {row.unit} · Aktual{" "}
-                          {row.actual_qty ?? "-"} {row.unit}
+                          Standar {formatQty(row.expected_qty)} {row.unit} · Aktual{" "}
+                          {formatQty(row.actual_qty)} {row.unit}
                         </div>
                       </div>
                       <span
@@ -708,13 +730,7 @@ export default function DashboardPage() {
                             : "bg-[#eee8dd] text-[#7a6754]"
                         }`}
                       >
-                        {row.status === "over_usage"
-                          ? `+${row.variance_percent}%`
-                          : row.status === "under_usage"
-                          ? `${row.variance_percent}%`
-                          : row.status === "ok"
-                          ? "Sesuai"
-                          : "Butuh opname"}
+                        {recipeVarianceLabel(row)}
                       </span>
                     </div>
                     {row.product_breakdown?.length > 0 && (
