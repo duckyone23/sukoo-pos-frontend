@@ -48,6 +48,21 @@ function getApiErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+function parseQuantity(value: string) {
+  const trimmed = value.trim();
+
+  if (!trimmed) return null;
+
+  const normalized = trimmed.includes(",")
+    ? trimmed.replace(/\./g, "").replace(",", ".")
+    : trimmed;
+  const quantity = Number(normalized);
+
+  if (Number.isNaN(quantity) || quantity < 0) return undefined;
+
+  return quantity;
+}
+
 export default function MaterialOpnamePanel({ open, onClose }: Props) {
   const [status, setStatus] = useState<OpnameStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -130,20 +145,31 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
     }
 
     const selectedShift = shiftType;
-    const emptyMaterial = status.materials.find((material) => {
-      const value = quantities[material.id];
-      return value === undefined || value === "";
-    });
+    const parsedItems = status.materials.map((material) => ({
+      material,
+      qty: parseQuantity(quantities[material.id] ?? ""),
+    }));
+    const invalidMaterial = parsedItems.find((item) => item.qty === undefined);
 
-    if (emptyMaterial) {
-      alert(`Qty ${emptyMaterial.name} wajib diisi untuk ${selectedShift === "opening" ? "stok awal" : "stok akhir"}`);
+    if (invalidMaterial) {
+      alert(`Qty ${invalidMaterial.material.name} tidak valid. Gunakan angka, contoh: 75,6 atau 75.6`);
       return;
     }
 
-    const items = status.materials.map((material) => ({
-      material_id: material.id,
-      qty: Number(quantities[material.id]),
-    }));
+    const items = parsedItems
+      .filter((item): item is { material: Material; qty: number } => item.qty !== null)
+      .map((item) => ({
+        material_id: item.material.id,
+        qty: item.qty,
+      }));
+    const skippedMaterials = parsedItems
+      .filter((item) => item.qty === null)
+      .map((item) => item.material.name);
+
+    if (!items.length) {
+      alert(`Isi minimal satu bahan untuk ${selectedShift === "opening" ? "stok awal" : "stok akhir"}`);
+      return;
+    }
 
     if (items.some((item) => Number.isNaN(item.qty) || item.qty < 0)) {
       alert("Qty bahan tidak valid");
@@ -160,7 +186,14 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
       });
       await loadStatus(opnameDate || status.date);
       setNote("");
-      alert(selectedShift === "opening" ? "Stok awal tersimpan" : "Stok akhir tersimpan");
+      const savedMessage =
+        selectedShift === "opening" ? "Stok awal tersimpan" : "Stok akhir tersimpan";
+      const skippedMessage = skippedMaterials.length
+        ? `\n\n${skippedMaterials.length} bahan kosong dilewati: ${skippedMaterials
+            .slice(0, 3)
+            .join(", ")}${skippedMaterials.length > 3 ? ", ..." : ""}.\nBahan yang dilewati tetap perlu diisi agar dashboard takaran bisa dihitung lengkap.`
+        : "";
+      alert(`${savedMessage} untuk ${items.length} bahan.${skippedMessage}`);
     } catch (err: unknown) {
       console.error("Material opname save failed", err);
       alert(getApiErrorMessage(err, "Gagal menyimpan opname bahan"));
@@ -228,6 +261,7 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
         <div className="mt-3 rounded-[14px] border border-[#e5dccd] bg-[#f9f5ed] px-3 py-2 text-xs font-semibold text-[#7a6754]">
           Mode aktif: {shiftType === "opening" ? "Stok awal" : "Stok akhir"}.
           Tombol simpan di bawah akan mencatat sebagai {shiftType === "opening" ? "stok awal" : "stok akhir"} untuk tanggal {opnameDate || status?.date || "hari ini"}.
+          Bahan yang kosong akan dilewati, bukan membatalkan semua simpan.
         </div>
 
         <div className="mt-4 min-h-0 flex-1 overflow-auto pr-1">
@@ -252,9 +286,8 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
                   </span>
                   <span className="relative">
                     <input
-                      type="number"
+                      type="text"
                       inputMode="decimal"
-                      min={0}
                       value={quantities[material.id] ?? ""}
                       onChange={(event) =>
                         setQuantities((prev) => ({
