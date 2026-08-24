@@ -93,9 +93,11 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
           seedQty === null || seedQty === undefined ? "" : String(seedQty);
       });
       setQuantities(nextQuantities);
+      return nextStatus;
     } catch (err) {
       console.error("Material opname status failed", err);
       alert("Gagal mengambil data bahan");
+      return null;
     } finally {
       setLoading(false);
     }
@@ -184,16 +186,27 @@ export default function MaterialOpnamePanel({ open, onClose }: Props) {
         checked_for_date: opnameDate || status.date,
         note: note || null,
       });
-      await loadStatus(opnameDate || status.date);
+      const refreshedStatus = await loadStatus(opnameDate || status.date);
+      setShiftType(selectedShift);
       setNote("");
       const savedMessage =
         selectedShift === "opening" ? "Stok awal tersimpan" : "Stok akhir tersimpan";
+      const missingSavedItems =
+        refreshedStatus?.materials.filter((material) => {
+          if (!items.some((item) => item.material_id === material.id)) return false;
+          return selectedShift === "opening"
+            ? material.latest_opening_qty === null
+            : material.latest_closing_qty === null;
+        }) ?? [];
       const skippedMessage = skippedMaterials.length
         ? `\n\n${skippedMaterials.length} bahan kosong dilewati: ${skippedMaterials
             .slice(0, 3)
             .join(", ")}${skippedMaterials.length > 3 ? ", ..." : ""}.\nBahan yang dilewati tetap perlu diisi agar dashboard takaran bisa dihitung lengkap.`
         : "";
-      alert(`${savedMessage} untuk ${items.length} bahan.${skippedMessage}`);
+      const verificationMessage = missingSavedItems.length
+        ? `\n\nNamun ${missingSavedItems.length} bahan belum terkonfirmasi dari server. Coba refresh halaman dan ulangi bahan tersebut jika masih kosong.`
+        : "";
+      alert(`${savedMessage} untuk ${items.length} bahan.${skippedMessage}${verificationMessage}`);
     } catch (err: unknown) {
       console.error("Material opname save failed", err);
       alert(getApiErrorMessage(err, "Gagal menyimpan opname bahan"));

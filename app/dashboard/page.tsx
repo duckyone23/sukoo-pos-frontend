@@ -175,15 +175,23 @@ export default function DashboardPage() {
     }
   };
 
-  const fetchMaterials = async () => {
+  const getMaterialReportDate = () => {
+    if (start && end && start === end) return start;
+    if (data?.start_date && data.start_date === data.end_date) {
+      return data.start_date;
+    }
+    return "";
+  };
+
+  const fetchMaterials = async (checkedForDate = getMaterialReportDate()) => {
     try {
       setLoadingMaterials(true);
 
-      let url = "/materials";
+      const params = new URLSearchParams();
+      if (branchId) params.set("branch_id", String(branchId));
+      if (checkedForDate) params.set("checked_for_date", checkedForDate);
 
-      if (branchId) {
-        url += `?branch_id=${branchId}`;
-      }
+      const url = params.toString() ? `/materials?${params.toString()}` : "/materials";
 
       const res = await api.get(url);
       setMaterials(res.data);
@@ -362,7 +370,24 @@ export default function DashboardPage() {
   useEffect(() => {
     fetchProducts();
     fetchMaterials();
-  }, [branchId]);
+  }, [branchId, data?.start_date, data?.end_date]);
+
+  useEffect(() => {
+    const refreshVisibleDashboard = () => {
+      if (document.visibilityState !== "visible") return;
+      fetchData(period);
+      fetchInsights(period);
+      fetchMaterials();
+    };
+
+    window.addEventListener("focus", refreshVisibleDashboard);
+    document.addEventListener("visibilitychange", refreshVisibleDashboard);
+
+    return () => {
+      window.removeEventListener("focus", refreshVisibleDashboard);
+      document.removeEventListener("visibilitychange", refreshVisibleDashboard);
+    };
+  }, [period, branchId, start, end, data?.start_date, data?.end_date]);
   
   useEffect(() => {
     setTxPage(1);
@@ -812,15 +837,26 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <button
-            onClick={() => {
-              setNewMaterialBranchId(branchId || "");
-              setShowAddMaterial(true);
-            }}
-            className="min-h-10 rounded-full bg-[#173f2d] px-4 text-sm font-semibold text-white"
-          >
-            + Tambah bahan
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => {
+                fetchMaterials();
+                fetchInsights(period);
+              }}
+              className="min-h-10 rounded-full border border-[#d7d1c4] bg-white px-4 text-sm font-semibold text-[#5e655f]"
+            >
+              Refresh stok
+            </button>
+            <button
+              onClick={() => {
+                setNewMaterialBranchId(branchId || "");
+                setShowAddMaterial(true);
+              }}
+              className="min-h-10 rounded-full bg-[#173f2d] px-4 text-sm font-semibold text-white"
+            >
+              + Tambah bahan
+            </button>
+          </div>
         </div>
 
         {loadingMaterials && (
