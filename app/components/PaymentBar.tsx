@@ -33,8 +33,16 @@ function getApiErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+function getApiErrorStatus(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null || !("response" in error)) return;
+  const response = error.response;
+  if (typeof response === "object" && response !== null && "status" in response && typeof response.status === "number") {
+    return response.status;
+  }
+}
+
 export default function PaymentBar() {
-  const { items, clear } = useCart();
+  const { items, clear, processing, beginPayment, finishPayment, rejectPayment } = useCart();
 
   const [previewReceipt, setPreviewReceipt] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -42,7 +50,6 @@ export default function PaymentBar() {
 
   // 🔥 CONFIRM + SUCCESS
   const [confirmMethod, setConfirmMethod] = useState<"cash" | "qris" | null>(null);
-  const [processing, setProcessing] = useState(false);
   const [success, setSuccess] = useState(false);
 
   // Loyalty
@@ -164,50 +171,80 @@ export default function PaymentBar() {
       return false;
     }
 
+    const payload = {
+      items: items.map((i) => ({
+        product_id: i.product_id,
+        qty: i.qty,
+      })),
+      payment_method: method,
+      customer_phone: enableLoyalty ? customerPhone || null : null,
+      customer_name: enableLoyalty ? customerName || null : null,
+      redeem_points: redeemPointAmount,
+    };
+    let requestId: string | null;
     try {
-      const res = await api.post("/transactions/", {
-        items: items.map((i) => ({
-          product_id: i.product_id,
-          qty: i.qty,
-        })),
-        payment_method: method,
-        customer_phone: enableLoyalty ? customerPhone || null : null,
-        customer_name: enableLoyalty ? customerName || null : null,
-        redeem_points: redeemPointAmount,
-      });
+      requestId = beginPayment(JSON.stringify(payload));
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Pembayaran sebelumnya perlu diperiksa terlebih dahulu.");
+      return false;
+    }
+    if (!requestId) return false;
 
-      const transactionId = res.data.id;
-
-      localStorage.setItem("last_transaction_id", String(transactionId));
-
-      const printRes = await api.post(`/print/${transactionId}`);
-      const receiptText = printRes.data.receipt;
-
-      if (!receiptText) {
-        alert("Struk tidak tersedia");
+    try {
+      let transactionId: number;
+      try {
+        const res = await api.post("/transactions/", {
+          ...payload,
+          request_id: requestId,
+        });
+        transactionId = res.data.id;
+      } catch (error: unknown) {
+        console.error(error);
+        const status = getApiErrorStatus(error);
+        if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+          rejectPayment();
+        }
+        alert(getApiErrorMessage(error,
+          "Status transaksi belum terkonfirmasi. Coba bayar kembali dengan pesanan dan metode yang sama; sistem akan memeriksa pembayaran sebelumnya."
+        ));
         return false;
       }
 
-      await handleAutoPrint(receiptText);
-      setPreviewReceipt(receiptText);
-
-      // reset
+      // Clear a committed payment BEFORE opening an external printer app.
+      clear();
       setCustomerPhone("");
       setCustomerName("");
       setCustomerPoints(null);
       setEnableLoyalty(false);
 
-      clear();
-      alert("Transaksi sukses!");
+      setConfirmMethod(null);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 1500);
+
+      try {
+        localStorage.setItem("last_transaction_id", String(transactionId));
+      } catch (error) {
+        console.error("Cannot remember last receipt", error);
+      }
+
+      try {
+        const printRes = await api.post(`/print/${transactionId}`);
+        const receiptText = printRes.data.receipt;
+        if (!receiptText) throw new Error("Receipt unavailable");
+        setPreviewReceipt(receiptText);
+        await handleAutoPrint(receiptText);
+      } catch (error) {
+        console.error("Receipt retrieval failed", error);
+        alert(`Transaksi #${transactionId} berhasil tersimpan. Struk belum bisa dicetak. Gunakan tombol Cetak transaksi terakhir; tidak perlu bayar ulang.`);
+      }
       return true;
-    } catch (e: unknown) {
-      console.error(e);
-      alert(getApiErrorMessage(e, "Transaksi gagal"));
-      return false;
+    } finally {
+      finishPayment();
     }
   };
 
   const reprintLast = async () => {
+    if (processing || printing) return;
     const lastId = localStorage.getItem("last_transaction_id");
     if (!lastId) {
       alert("Belum ada transaksi untuk dicetak");
@@ -241,6 +278,7 @@ export default function PaymentBar() {
             <input
               type="checkbox"
               checked={enableLoyalty}
+              disabled={processing}
               onChange={(e) => setEnableLoyalty(e.target.checked)}
               className="size-4 accent-[#173f2d]"
             />
@@ -255,6 +293,7 @@ export default function PaymentBar() {
             <div className="mt-3 space-y-2.5 border-t border-[#e2ddd2] pt-3">
               <input
                 type="tel"
+                disabled={processing}
                 inputMode="numeric"
                 maxLength={14}
                 placeholder="Nomor HP"
@@ -275,6 +314,7 @@ export default function PaymentBar() {
               <input
                 type="text"
                 placeholder="Nama (opsional)"
+                disabled={processing}
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 className="field min-h-11 px-3 text-sm"
@@ -287,6 +327,7 @@ export default function PaymentBar() {
         {redeemAvailable && (
           <button
             type="button"
+            disabled={processing || printing}
             className="min-h-12 w-full rounded-[14px] bg-[#6f4b7b] px-4 font-semibold text-white transition hover:bg-[#5b3c66]"
             onClick={() => pay("redeem", redeemPointRequired)}
           >
@@ -306,7 +347,7 @@ export default function PaymentBar() {
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            disabled={printing || items.length === 0}
+            disabled={processing || printing || items.length === 0}
             className="min-h-12 rounded-[14px] bg-[#173f2d] px-4 font-semibold text-white transition hover:bg-[#0e2d1f] disabled:cursor-not-allowed disabled:bg-[#b9bdb9]"
             onClick={() => setConfirmMethod("cash")}
           >
@@ -317,7 +358,7 @@ export default function PaymentBar() {
             type="button"
             className="min-h-12 rounded-[14px] bg-[#355e81] px-4 font-semibold text-white transition hover:bg-[#294c6b] disabled:cursor-not-allowed disabled:bg-[#b9bdb9]"
             onClick={() => setConfirmMethod("qris")}
-            disabled={printing || items.length === 0}
+            disabled={processing || printing || items.length === 0}
           >
             {printing ? "Mencetak..." : "QRIS"}
           </button>
@@ -327,6 +368,7 @@ export default function PaymentBar() {
           type="button"
           className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[14px] border border-[#dcd6ca] bg-white px-4 text-sm font-semibold text-[#5f655f] transition hover:bg-[#f4f1ea]"
           onClick={reprintLast}
+          disabled={processing || printing}
         >
           <PrinterIcon className="size-4" />
           Cetak transaksi terakhir
@@ -395,17 +437,7 @@ export default function PaymentBar() {
 
               <button
                 disabled={processing}
-                onClick={async () => {
-                  setProcessing(true);
-                  const paid = await pay(confirmMethod);
-                  setProcessing(false);
-
-                  if (paid) {
-                    setConfirmMethod(null);
-                    setSuccess(true);
-                    setTimeout(() => setSuccess(false), 1500);
-                  }
-                }}
+                onClick={() => void pay(confirmMethod)}
                 className="min-h-12 flex-1 rounded-[14px] bg-[#173f2d] font-semibold text-white disabled:opacity-60"
               >
                 {processing ? "Memproses..." : "Bayar sekarang"}

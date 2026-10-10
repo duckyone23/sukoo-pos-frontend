@@ -3,7 +3,7 @@
 import { useCart } from "../context/CartContext";
 
 export default function Cart() {
-  const { items, addItem, removeItem, total, itemCount } = useCart();
+  const { items, addItem, removeItem, total, itemCount, processing } = useCart();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -46,6 +46,7 @@ export default function Cart() {
               <div className="flex shrink-0 items-center rounded-full border border-[#ded8cc] bg-white p-1">
                 <button
                   aria-label={`Kurangi ${item.name}`}
+                  disabled={processing}
                   onClick={() => removeItem(item.product_id)}
                   className="flex size-8 items-center justify-center rounded-full text-lg text-[#5c625d] hover:bg-[#f0ece3]"
                 >
@@ -56,6 +57,7 @@ export default function Cart() {
                 </span>
                 <button
                   aria-label={`Tambah ${item.name}`}
+                  disabled={processing}
                   onClick={() => addItem(item)}
                   className="flex size-8 items-center justify-center rounded-full bg-[#173f2d] text-lg text-white hover:bg-[#0e2d1f]"
                 >
