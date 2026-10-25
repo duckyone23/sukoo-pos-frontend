@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useCart } from "../context/CartContext";
 import { api } from "../lib/api";
 import ReceiptPreview from "./ReceiptPreview";
@@ -41,12 +41,17 @@ function getApiErrorStatus(error: unknown): number | undefined {
   }
 }
 
+// The platform is immutable for a page session. Match the server snapshot during
+// hydration, then read the browser without a synchronous setState effect.
+function subscribeToDevice() { return () => {}; }
+function getServerDeviceSnapshot() { return false; }
+
 export default function PaymentBar() {
   const { items, clear, processing, beginPayment, finishPayment, rejectPayment } = useCart();
 
   const [previewReceipt, setPreviewReceipt] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
-  const [iosPrintMode, setIosPrintMode] = useState(false);
+  const iosPrintMode = useSyncExternalStore(subscribeToDevice, isIosDevice, getServerDeviceSnapshot);
 
   // 🔥 CONFIRM + SUCCESS
   const [confirmMethod, setConfirmMethod] = useState<"cash" | "qris" | null>(null);
@@ -59,10 +64,6 @@ export default function PaymentBar() {
 
   // Points
   const [customerPoints, setCustomerPoints] = useState<number | null>(null);
-
-  useEffect(() => {
-    setIosPrintMode(isIosDevice());
-  }, []);
 
   // ==============================
   // CART TOTAL
