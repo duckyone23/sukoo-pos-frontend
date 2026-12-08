@@ -12,6 +12,8 @@ type NavigatorWithStandalone = Navigator & {
 
 export const MOBILE_PRINT_UTIL_APP_STORE_URL =
   "https://apps.apple.com/us/app/mobile-print-util/id1517535160";
+export const RAWBT_PLAY_STORE_URL =
+  "https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter";
 
 export function isIosDevice() {
   if (typeof window === "undefined") return false;
@@ -31,18 +33,44 @@ export function isAndroidDevice() {
   return /Android/i.test(window.navigator.userAgent || "");
 }
 
+// RawBT expects the receipt itself as intent data, not a print?text= query.
+// Encode the payload separately so customer text cannot become intent metadata.
+export function buildRawBtIntentUrl(receiptText: string) {
+  return `intent:${encodeURIComponent(receiptText)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+}
+
+export function buildRawBtSchemeUrl(receiptText: string) {
+  return `rawbt:${encodeURIComponent(receiptText)}`;
+}
+
 export function openRawBtIntent(receiptText: string) {
-  const encoded = encodeURIComponent(receiptText);
+  window.location.href = buildRawBtIntentUrl(receiptText);
+}
 
-  const intentUrl =
-    "intent:print?text=" +
-    encoded +
-    "#Intent;" +
-    "scheme=rawbt;" +
-    "package=ru.a402d.rawbtprinter;" +
-    "end;";
+export function hasActivePrintGesture() {
+  return typeof window !== "undefined" && window.navigator.userActivation?.isActive === true;
+}
 
-  window.location.href = intentUrl;
+export function getReceiptPrinterLinks(receiptText: string, platform: "ios" | "android" | "desktop") {
+  if (platform === "ios") {
+    return {
+      printHref: buildMobilePrintUtilUrl(receiptText),
+      printActionLabel: "Print via Mobile Print Util",
+      printerAppUrl: MOBILE_PRINT_UTIL_APP_STORE_URL,
+      printHint: "Ketuk Print, lalu izinkan membuka Mobile Print Util. Pilih MP-58N di aplikasi tersebut. Jika diblokir browser WhatsApp, buka POS di Safari.",
+    };
+  }
+  if (platform === "android") {
+    return {
+      printHref: buildRawBtIntentUrl(receiptText),
+      printActionLabel: "Print via RawBT",
+      alternatePrintHref: buildRawBtSchemeUrl(receiptText),
+      alternatePrintActionLabel: "Coba tautan RawBT alternatif",
+      printerAppUrl: RAWBT_PLAY_STORE_URL,
+      printHint: "Ketuk Print, lalu izinkan membuka RawBT. Jika belum terbuka, coba tautan alternatif. Jika memakai browser WhatsApp, buka POS di Chrome.",
+    };
+  }
+  return {};
 }
 
 export async function shareReceiptToPrinterApp(receiptText: string) {
@@ -84,14 +112,11 @@ export function downloadReceiptImageFromText(receiptText: string) {
 }
 
 export function printReceiptViaMobilePrintUtil(receiptText: string) {
-  const escposReceipt = createMobilePrintUtilEscposReceipt(receiptText);
-  window.location.href = `com.samathosoft.webprint://${escposReceipt}`;
+  window.location.href = buildMobilePrintUtilUrl(receiptText);
+}
 
-  window.setTimeout(() => {
-    if (document.visibilityState === "visible") {
-      window.location.href = MOBILE_PRINT_UTIL_APP_STORE_URL;
-    }
-  }, 1200);
+export function buildMobilePrintUtilUrl(receiptText: string) {
+  return `com.samathosoft.webprint://${createMobilePrintUtilEscposReceipt(receiptText)}`;
 }
 
 function createMobilePrintUtilEscposReceipt(receiptText: string) {
@@ -100,7 +125,8 @@ function createMobilePrintUtilEscposReceipt(receiptText: string) {
     .split("\n")
     .map((line) => encodeURIComponent(sanitizeEscposLine(line)));
 
-  return `#escps#${lines.join("#lf#")}#lf##lf#`;
+  // Match the app author's ESC/POS link example (including #sl#).
+  return `#escps##sl#${lines.join("#lf#")}#lf##lf#`;
 }
 
 function sanitizeEscposLine(text: string) {

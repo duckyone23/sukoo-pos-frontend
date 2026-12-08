@@ -7,6 +7,8 @@ import ReceiptPreview from "./ReceiptPreview";
 import { ChevronDownIcon, PrinterIcon } from "./Icons";
 import {
   downloadReceiptImageFromText,
+  getReceiptPrinterLinks,
+  hasActivePrintGesture,
   isAndroidDevice,
   isIosDevice,
   openRawBtIntent,
@@ -52,6 +54,8 @@ export default function PaymentBar() {
   const [previewReceipt, setPreviewReceipt] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const iosPrintMode = useSyncExternalStore(subscribeToDevice, isIosDevice, getServerDeviceSnapshot);
+  const androidPrintMode = useSyncExternalStore(subscribeToDevice, isAndroidDevice, getServerDeviceSnapshot);
+  const mobilePrintMode = iosPrintMode || androidPrintMode;
 
   // 🔥 CONFIRM + SUCCESS
   const [confirmMethod, setConfirmMethod] = useState<"cash" | "qris" | null>(null);
@@ -119,6 +123,9 @@ export default function PaymentBar() {
   // DEVICE-AWARE PRINT
   // ==============================
   const handleAutoPrint = async (receiptText: string) => {
+    // A network request can outlive transient activation. Leave the preview's
+    // native link ready for a fresh tap rather than forcing a blocked launch.
+    if (!hasActivePrintGesture()) return;
     try {
       setPrinting(true);
 
@@ -132,7 +139,7 @@ export default function PaymentBar() {
         return;
       }
 
-      alert("Preview struk dibuka. Print otomatis RawBT hanya aktif di Android, sedangkan iOS memakai menu Share.");
+      alert("Cetak langsung tersedia di Android melalui RawBT dan di iPhone melalui Mobile Print Util.");
     } catch (err) {
       console.error("Print/share receipt failed", err);
 
@@ -231,7 +238,7 @@ export default function PaymentBar() {
       try {
         const printRes = await api.post(`/print/${transactionId}`);
         const receiptText = printRes.data.receipt;
-        if (!receiptText) throw new Error("Receipt unavailable");
+        if (typeof receiptText !== "string" || !receiptText.trim()) throw new Error("Receipt unavailable");
         setPreviewReceipt(receiptText);
         await handleAutoPrint(receiptText);
       } catch (error) {
@@ -256,7 +263,7 @@ export default function PaymentBar() {
       const res = await api.post(`/print/${lastId}`);
       const receiptText = res.data.receipt;
 
-      if (!receiptText) {
+      if (typeof receiptText !== "string" || !receiptText.trim()) {
         alert("Struk tidak tersedia");
         return;
       }
@@ -467,20 +474,15 @@ export default function PaymentBar() {
         <ReceiptPreview
           receipt={previewReceipt}
           onClose={() => setPreviewReceipt(null)}
-          printActionLabel={iosPrintMode ? "Print via Mobile Print Util" : "Print"}
+          {...getReceiptPrinterLinks(previewReceipt, iosPrintMode ? "ios" : androidPrintMode ? "android" : "desktop")}
           secondaryPrintActionLabel={
-            iosPrintMode ? "Bagikan/Simpan" : undefined
-          }
-          printHint={
-            iosPrintMode
-              ? "iPhone akan membuka Mobile Print Util dan mengirim struk ESC/POS. Pastikan MP-58N sudah dipilih di app tersebut."
-              : undefined
+            mobilePrintMode ? "Bagikan/Simpan" : undefined
           }
           onPrint={async () => {
             await handleAutoPrint(previewReceipt);
           }}
           onSecondaryPrint={
-            iosPrintMode
+            mobilePrintMode
               ? async () => {
                   await fallbackShareReceipt(previewReceipt);
                 }
