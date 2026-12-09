@@ -464,7 +464,11 @@ export default function DashboardPage() {
           {(["daily", "weekly", "monthly"] as Period[]).map((p) => (
             <button
               key={p}
-              onClick={() => setPeriod(p)}
+              onClick={() => {
+                setPeriod(p);
+                setStart("");
+                setEnd("");
+              }}
               className={`min-h-11 rounded-full px-4 text-sm font-semibold transition
                 ${
                   period === p
@@ -479,8 +483,29 @@ export default function DashboardPage() {
       </div>
 
       {/* ================= DATE PICKER ================= */}
-      <div className="app-card grid gap-3 rounded-[22px] p-4 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_auto]">
+      <form
+        key={`${period}:${start}:${end}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const dates = new FormData(event.currentTarget);
+          const nextStart = String(dates.get("start") || "");
+          const nextEnd = String(dates.get("end") || "");
+          if (Boolean(nextStart) !== Boolean(nextEnd) || (nextEnd && nextEnd < nextStart)) {
+            alert("Isi kedua tanggal dan pastikan tanggal akhir tidak sebelum tanggal awal.");
+            return;
+          }
+          if (nextStart === start && nextEnd === end) {
+            fetchData(period);
+            fetchInsights(period);
+          } else {
+            setStart(nextStart);
+            setEnd(nextEnd);
+          }
+        }}
+        className="app-card grid gap-3 rounded-[22px] p-4 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_auto]"
+      >
         <select
+          aria-label="Cabang laporan"
           value={branchId}
           onChange={(e) =>
             setBranchId(e.target.value === "" ? "" : Number(e.target.value))
@@ -494,23 +519,25 @@ export default function DashboardPage() {
         </select>
         <input
           type="date"
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
+          aria-label="Tanggal awal laporan"
+          name="start"
+          defaultValue={start}
           className="field px-3 text-sm"
         />
         <input
           type="date"
-          value={end}
-          onChange={(e) => setEnd(e.target.value)}
+          aria-label="Tanggal akhir laporan"
+          name="end"
+          defaultValue={end}
           className="field px-3 text-sm"
         />
         <button
-          onClick={() => fetchData(period)}
+          type="submit"
           className="min-h-12 rounded-[14px] bg-[#173f2d] px-5 text-sm font-semibold text-white"
         >
           Apply
         </button>
-      </div>
+      </form>
 
       <div className="-mt-2 text-xs font-medium text-[#7c817c]">
         Periode {data.start_date} sampai {data.end_date}
@@ -519,10 +546,22 @@ export default function DashboardPage() {
       {/* ================= KPI ================= */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card title="Pendapatan" value={`Rp ${data.total_revenue.toLocaleString("id-ID")}`} accent />
-        <Card title="Profit" value={`Rp ${data.profit.toLocaleString("id-ID")}`} />
+        <Card title={data.historical_sales?.days ? "Profit POS" : "Profit"} value={`Rp ${data.profit.toLocaleString("id-ID")}`} />
         <Card title="Transaksi" value={data.total_transactions} />
         <Card title="Redeem" value={data.redeem_transactions || 0} />
       </div>
+
+      {data.historical_sales?.days > 0 && (
+        <div className="rounded-[18px] border border-[#d7e4d6] bg-[#eef6ee] p-4 text-sm text-[#425047]">
+          <p className="font-bold text-[#173f2d]">Termasuk rekap penjualan historis</p>
+          <p className="mt-1">
+            Rp {data.historical_sales.revenue.toLocaleString("id-ID")} · {data.historical_sales.paid_units} unit berbayar · {data.historical_sales.redeem_units} unit redeem · {data.historical_sales.days} hari.
+          </p>
+          <p className="mt-1">
+            Rekap masuk ke pendapatan, pembayaran, dan tren harian. Profit, jumlah transaksi, jam ramai, dan poin hanya berdasarkan catatan POS; modal historis tidak tersedia.
+          </p>
+        </div>
+      )}
 
       {/* ================= LOYALTY KPI ================= */}
       <div className="grid grid-cols-3 gap-3">
@@ -562,7 +601,7 @@ export default function DashboardPage() {
                 caption={`Vs ${insights.previous_start_date}–${insights.previous_end_date}`}
               />
               <InsightCard
-                title="Avg transaksi"
+                title={data.historical_sales?.days ? "Avg transaksi POS" : "Avg transaksi"}
                 value={`Rp ${(insights.summary?.average_ticket || 0).toLocaleString("id-ID")}`}
                 caption={`${insights.summary?.transactions || 0} transaksi`}
               />
@@ -640,7 +679,7 @@ export default function DashboardPage() {
 
             <div className="grid gap-3 lg:grid-cols-2">
               <div className="rounded-[18px] border border-[#e2ddd2] bg-[#f8f5ef] p-4">
-                <h3 className="font-bold">Kontributor produk</h3>
+                <h3 className="font-bold">Kontributor produk{data.historical_sales?.days ? " POS" : ""}</h3>
                 <div className="mt-3 space-y-3">
                   {insights.top_products?.slice(0, 4).map((product: any) => (
                     <div key={product.id}>
@@ -663,7 +702,7 @@ export default function DashboardPage() {
               </div>
 
               <div className="rounded-[18px] border border-[#e2ddd2] bg-[#f8f5ef] p-4">
-                <h3 className="font-bold">Mix pembayaran</h3>
+                <h3 className="font-bold">Mix pembayaran{data.historical_sales?.days ? " POS" : ""}</h3>
                 <div className="mt-3 space-y-3">
                   {insights.payment_mix?.map((payment: any) => (
                     <div key={payment.method}>
@@ -789,7 +828,7 @@ export default function DashboardPage() {
         <div className="app-card overflow-hidden rounded-[22px] p-4 sm:p-5">
 
           <h2 className="font-bold mb-3">
-            Pendapatan vs profit
+            Pendapatan vs profit{data.historical_sales?.days ? " POS" : ""}
           </h2>
 
           {data.trend_sales.length === 0 && (
@@ -805,7 +844,7 @@ export default function DashboardPage() {
 
       {/* ================= PRODUCT SUMMARY ================= */}
       <div className="app-card rounded-[22px] p-4 sm:p-5">
-        <h2 className="mb-3 font-bold">Produk terlaris</h2>
+        <h2 className="mb-3 font-bold">Produk terlaris{data.historical_sales?.days ? " POS" : ""}</h2>
 
         {data.top_products?.length === 0 && (
           <div className="text-gray-500 text-sm">
@@ -2004,7 +2043,7 @@ function RevenueProfitChart({ data }: any) {
   const padding = 40
 
   const max = Math.max(
-    ...data.map((d: any) => Math.max(d.revenue, d.profit))
+    1, ...data.map((d: any) => Math.max(d.revenue, d.profit ?? 0))
   )
 
   const stepX =
@@ -2026,6 +2065,7 @@ function RevenueProfitChart({ data }: any) {
   })
 
   const profitPoints = data.map((d: any, i: number) => {
+    if (d.profit == null) return null;
 
     const x = padding + i * stepX
 
@@ -2046,7 +2086,7 @@ function RevenueProfitChart({ data }: any) {
 
   const profitPath = profitPoints
     .map((p: any, i: number) =>
-      i === 0 ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`
+      !p ? "" : `${i === 0 || !profitPoints[i - 1] ? "M" : "L"} ${p.x} ${p.y}`
     )
     .join(" ")
 
@@ -2106,7 +2146,7 @@ function RevenueProfitChart({ data }: any) {
         ))}
 
         {/* profit points */}
-        {profitPoints.map((p: any, i: number) => (
+        {profitPoints.map((p: any, i: number) => p && (
           <circle
             key={"p"+i}
             cx={p.x}
